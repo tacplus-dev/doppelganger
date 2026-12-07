@@ -1,8 +1,40 @@
 # Findings the build's security checks accept (tacplus-dev/looper README: Security checks).
 # DS-0026 (trivy "No HEALTHCHECK defined"): rule-wide for this repository's Dockerfiles, decided on #23;
 # expires on a six-month review.
+#
+# looper#398: CVE-2026-107494 and CVE-2026-124709 (OpenSSL 3.5.9-r0: libssl3,
+# libcrypto3) and CVE-2026-140044 (busybox 1.37.0-r31), HIGH, in the base alpine:3.24
+# the Dockerfile builds FROM (f59abe65, 3.24.4, the tag's newest). The Dockerfile runs
+# apk upgrade and fails the build below libssl3 and libcrypto3 3.5.10-r0 and busybox
+# 1.37.0-r32 (tenantecho#28's floors; no doppelganger issue), so the image ships fixed,
+# but the scan reads the FROM (looper#398). Applied by the project looper under Jody's
+# gateway#75 rule (2026-11-29, an exception scoped to the pinned digest, lapsing when it
+# moves; Jody can reverse it on looper#398); expires 2026-12-31. A base image's finding
+# is where the image is (its reference), so the entries are scoped to the digest;
+# CVE-2026-140044's to busybox and busybox-binsh (which depends on exactly its busybox's
+# version): ssl_client carries it too, and no floor holds ssl_client.
 exceptions:
   - id: DS-0026
     reason: "Docker's HEALTHCHECK does nothing for our images: Kubernetes runs them and ignores it, health comes from the operator's liveness/readiness probes, and the launcher (PID 1) kills a deadlocked child on gRPC health (HEALTH_PORT=8443)"
     decided_by: jodydadescott (hub)
     expires: 2027-05-17
+  - id: CVE-2026-107494
+    where: "image alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf*"
+    reason: "looper#398, OpenSSL (libssl3, libcrypto3 3.5.9-r0) in the base alpine:3.24 lags Alpine's fix (3.5.10-r0); the Dockerfile runs apk upgrade and fails the build below libssl3 and libcrypto3 3.5.10-r0; lapses when the base digest moves to a build carrying it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on tacplus-dev/looper#398, 2026-12-07)"
+    expires: 2026-12-31
+  - id: CVE-2026-124709
+    where: "image alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf*"
+    reason: "looper#398, OpenSSL (libssl3, libcrypto3 3.5.9-r0) in the base alpine:3.24 lags Alpine's fix (3.5.9-r2); the Dockerfile runs apk upgrade and fails the build below libssl3 and libcrypto3 3.5.10-r0; lapses when the base digest moves to a build carrying it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on tacplus-dev/looper#398, 2026-12-07)"
+    expires: 2026-12-31
+  - id: CVE-2026-140044
+    where: "busybox@1.37.0-r31 (image alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf*"
+    reason: "looper#398, busybox 1.37.0-r31 in the base alpine:3.24 lags Alpine's fix (1.37.0-r32); the Dockerfile runs apk upgrade and fails the build below busybox 1.37.0-r32; lapses when the base digest moves to a build carrying it. Not ssl_client's finding: no floor holds it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on tacplus-dev/looper#398, 2026-12-07)"
+    expires: 2026-12-31
+  - id: CVE-2026-140044
+    where: "busybox-binsh@1.37.0-r31 (image alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf*"
+    reason: "looper#398, busybox-binsh 1.37.0-r31 in the base alpine:3.24 lags Alpine's fix (1.37.0-r32); it depends on exactly its busybox's version, so the Dockerfile's floor busybox 1.37.0-r32 holds it there too; lapses when the base digest moves to a build carrying it"
+    decided_by: "project looper under jodydadescott's gateway#75 rule for the Dockerfiles' bases (on tacplus-dev/looper#398, 2026-12-07)"
+    expires: 2026-12-31
