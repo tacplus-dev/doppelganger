@@ -79,6 +79,18 @@ check "the Dockerfile upgrades the base's packages before adding its own" \
   "$(grep -o 'apk [a-z]* --no-cache' "$here/../Dockerfile" | head -2 | tr '\n' ' ')" \
   "apk upgrade --no-cache apk add --no-cache "
 
+# The image takes the Alpine fixes its base tag lags (tacplus-dev/tenantecho#28): its stage runs apk upgrade, then fails the build
+# below the fixed OpenSSL (CVE-2026-107494, CVE-2026-124709) and busybox (CVE-2026-140044). The RUN script that
+# does it is the last stage's, its lines joined as docker joins them, and it parses (bash -n: bash reads every
+# construct the script's sh uses).
+dockerfile="$here/../Dockerfile"
+stage="$(awk 'toupper($1) == "FROM" { s = "" } { s = s $0 "\n" } END { printf "%s", s }' "$dockerfile")"
+upgrade="$(awk '/^RUN apk upgrade --no-cache / { on = 1 } on { l = $0; more = sub(/\\$/, "", l); printf "%s", l; if (!more) exit }' <<<"$stage" | sed '1s/^RUN //')"
+for want in 'apk add --no-cache' 'libssl3=3.5.10-r0' 'libcrypto3=3.5.10-r0' 'busybox=1.37.0-r32' 'apk version -t' 'exit 1'; do
+  check "the last stage's apk upgrade holds '$want'" "$(grep -qF -e "$want" <<<"$upgrade" && echo yes || echo no)" "yes"
+done
+check "the apk upgrade's RUN script parses" "$(bash -n <<<"$upgrade" 2>&1 && echo ok)" "ok"
+
 if ((fails)); then
   echo "release_test.sh: $fails failed"
   exit 1

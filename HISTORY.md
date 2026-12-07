@@ -28,3 +28,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-11-29 looper issue Pinned images behind their lines: relock (tacplus.lock: tacplus 2.6.16 → 2.6.17, and 1 more) (#28)
 - 2026-12-01 looper release v0.2.4 (https://github.com/tacplus-dev/doppelganger/releases/tag/v0.2.4)
 - 2026-12-01 looper release v0.2.5 (https://github.com/tacplus-dev/doppelganger/releases/tag/v0.2.5)
+- 2026-12-07 agent issue The release image's apk upgrade fails the build below libssl3, libcrypto3 3.5.10-r0 and busybox 1.37.0-r32 (alpine 3.24.4's CVE-2026-107494, CVE-2026-124709, CVE-2026-140044) (tacplus-dev/tenantecho#28; no issue in this repository)
