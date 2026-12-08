@@ -33,7 +33,7 @@ func markedQuotes(repo string) []string {
 
 // unattributedQuotes returns each quotation in the answer that is not, fragment
 // by fragment, a verbatim part of one of Jody's marked quotes. A quotation may
-// elide with "..." or "…"; each fragment is checked on its own.
+// elide with "..." or "…"; fragments must occur in order in the same quote.
 func unattributedQuotes(a Answer, marked []string) []string {
 	fields := append([]string{a.Answer, a.Reasoning, a.WouldChangeMind}, a.Sources...)
 	var bad []string
@@ -52,23 +52,23 @@ func unattributedQuotes(a Answer, marked []string) []string {
 }
 
 func isMarked(q string, marked []string) bool {
-	for _, frag := range strings.FieldsFunc(strings.ReplaceAll(q, "...", "…"), func(r rune) bool { return r == '…' }) {
-		frag = normalise(frag)
-		if frag == "" {
-			continue
-		}
-		found := false
-		for _, m := range marked {
-			if strings.Contains(m, frag) {
-				found = true
+	fragments := strings.FieldsFunc(strings.ReplaceAll(q, "...", "…"), func(r rune) bool { return r == '…' })
+	for i, frag := range fragments {
+		fragments[i] = normalise(frag)
+	}
+	for _, remaining := range marked {
+		matches := true
+		for _, frag := range fragments {
+			_, remaining, matches = strings.Cut(remaining, frag)
+			if !matches {
 				break
 			}
 		}
-		if !found {
-			return false
+		if matches {
+			return true
 		}
 	}
-	return true
+	return false
 }
 
 // normalise makes the comparison insensitive to case, line wrapping, editorial
