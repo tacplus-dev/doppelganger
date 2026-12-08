@@ -3,8 +3,30 @@
 #
 # Release image: the pre-built static doppelganger binary on a minimal base. The binary
 # is built by the fleet's image pipeline against the fleet's merged protos, or by
-# release.yml (scripts/release-build.sh) against this repository's.
+# this repository's gates against its own (`just binaries`: bin/doppelganger-linux-<arch>,
+# one per platform; release.yml's scripts/release-build.sh builds the same).
+
+# The launcher every service runs under (github.com/tacplus-dev/launcher): PID 1
+# that forwards signals, propagates the exit code, and kills a deadlocked child
+# on gRPC health. It comes from a pinned launcher release, each binary's sha256
+# from that release's checksums.txt: the build fails on any other binary. To move
+# it, change the version and both checksums together.
+ARG LAUNCHER_VERSION=v0.1.0
+ARG LAUNCHER_SHA256_amd64=903693ab56879b5a5b54779c3e20efa3ddd5f1269fb0c2274882befb7df69e0f
+ARG LAUNCHER_SHA256_arm64=f07933da11e08812afa87d814ecbd187087f20c2af7f62d0c1d356754643ec16
 ARG BASE_IMAGE=alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+
+# Both launcher binaries are fetched and checked in one stage, and the final stage
+# copies its platform's.
+FROM scratch AS launcher
+ARG LAUNCHER_VERSION
+ARG LAUNCHER_SHA256_amd64
+ARG LAUNCHER_SHA256_arm64
+ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_amd64} \
+    https://github.com/tacplus-dev/launcher/releases/download/${LAUNCHER_VERSION}/launcher-linux-amd64 /launcher-amd64
+ADD --chmod=0755 --checksum=sha256:${LAUNCHER_SHA256_arm64} \
+    https://github.com/tacplus-dev/launcher/releases/download/${LAUNCHER_VERSION}/launcher-linux-arm64 /launcher-arm64
+
 FROM ${BASE_IMAGE}
 ARG VERSION=0.0.0
 ARG VCS_REF=local
@@ -27,12 +49,11 @@ RUN apk upgrade --no-cache && apk add --no-cache ca-certificates && adduser -D -
        done
 # /var/lib/doppelganger holds repo_dir and state_dir (see Config). Without a
 # volume mounted there it is ephemeral; the deployment decides what backs it.
-COPY bin/doppelganger /usr/local/bin/doppelganger
-USER 65532
-# Every service runs under the launcher (github.com/tacplus-dev/launcher): PID 1
-# that forwards signals, propagates the exit code, and kills a deadlocked child
-# on gRPC health. The fleet's image pipeline puts the binary beside the Dockerfile.
+# The binary of this image's platform, as the gates built it: they run on one machine, so a
+# single bin/doppelganger would ship that machine's binary into every platform's image.
 ARG TARGETARCH
-COPY launcher-linux-${TARGETARCH} /usr/local/bin/launcher
+COPY bin/doppelganger-linux-${TARGETARCH} /usr/local/bin/doppelganger
+USER 65532
+COPY --from=launcher /launcher-${TARGETARCH} /usr/local/bin/launcher
 ENV LAUNCH_CMD="doppelganger" HEALTH_PORT=8443
 ENTRYPOINT ["launcher"]

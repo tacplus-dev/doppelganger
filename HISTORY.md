@@ -29,3 +29,4 @@ Append-only: add entries at the end, never edit or remove one (CI enforces it). 
 - 2026-12-01 looper release v0.2.4 (https://github.com/tacplus-dev/doppelganger/releases/tag/v0.2.4)
 - 2026-12-01 looper release v0.2.5 (https://github.com/tacplus-dev/doppelganger/releases/tag/v0.2.5)
 - 2026-12-07 agent issue The release image's apk upgrade fails the build below libssl3, libcrypto3 3.5.10-r0 and busybox 1.37.0-r32 (alpine 3.24.4's CVE-2026-107494, CVE-2026-124709, CVE-2026-140044) (tacplus-dev/tenantecho#28; no issue in this repository)
+- 2026-12-08 looper release pipeline would refuse the image at publish (main 232f274: bin/doppelganger, launcher-linux-*): gates build bin/doppelganger-linux-{amd64,arm64}, the Dockerfile COPYs its platform's and fetches the launcher v0.1.0 by checksum

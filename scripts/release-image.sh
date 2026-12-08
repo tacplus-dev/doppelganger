@@ -4,10 +4,11 @@
 #
 # Usage:  scripts/release-image.sh SRC BIN VERSION REVISION [TAG...]
 #
-# The Dockerfile takes its binaries from beside it, as the fleet's image pipeline puts them there: for each of
-# ARCHS (default "arm64") this stages a build context with SRC's Dockerfile, BIN/doppelganger-linux-<arch> as
-# bin/doppelganger and BIN/launcher-linux-<arch> (scripts/release-build.sh), and builds it labelled with VERSION
-# and REVISION (the commit). With TAGs, each architecture is pushed by digest and $IMAGE:<TAG> (each TAG) is
+# The Dockerfile takes doppelganger's binary from beside it, as the gates build it, and fetches the launcher by
+# checksum itself: for each of ARCHS (default "arm64") this stages a build context with SRC's Dockerfile and
+# BIN/doppelganger-linux-<arch> (scripts/release-build.sh) as bin/doppelganger-linux-<arch>, and builds it labelled
+# with VERSION and REVISION (the commit). A tag up to v0.2.5 has the older Dockerfile, which COPYs bin/doppelganger
+# and launcher-linux-<arch>: for it, the binary is staged as bin/doppelganger too, and BIN/launcher-linux-<arch>. With TAGs, each architecture is pushed by digest and $IMAGE:<TAG> (each TAG) is
 # pointed at all of them. Without, nothing is pushed: the dry run.
 set -euo pipefail
 
@@ -25,8 +26,11 @@ for arch in ${ARCHS:-arm64}; do
   ctx="$stage/$arch"
   mkdir -p "$ctx/bin"
   cp "$src/Dockerfile" "$ctx/"
-  cp "$bin/doppelganger-linux-$arch" "$ctx/bin/doppelganger"
-  cp "$bin/launcher-linux-$arch" "$ctx/"
+  cp "$bin/doppelganger-linux-$arch" "$ctx/bin/"
+  if grep -q '^COPY launcher-linux-' "$src/Dockerfile"; then
+    cp "$bin/doppelganger-linux-$arch" "$ctx/bin/doppelganger"
+    cp "$bin/launcher-linux-$arch" "$ctx/"
+  fi
 
   output="type=cacheonly"
   (($#)) && output="type=image,name=$image,push-by-digest=true,name-canonical=true,push=true"

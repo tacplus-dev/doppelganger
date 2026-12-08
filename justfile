@@ -12,8 +12,15 @@ build:
 test:
     go test ./internal/...
 
-# What the looper (and a person before pushing) runs: generate, then format, vet, build, test.
-gates: tacplus
+# The release image's binary, for each of its platforms (the Dockerfile COPYs bin/doppelganger-linux-${TARGETARCH}):
+# the release pipeline ships what the gates built, and they run on one machine, so they build it for every
+# platform, not their runner's alone. The flags are scripts/release-build.sh's.
+binaries: tacplus
+    for arch in amd64 arm64; do CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "bin/doppelganger-linux-$arch" ./cmd/doppelganger; done
+
+# What the looper (and a person before pushing) runs: generate, then format, vet, build, test, then the
+# release image's binaries.
+gates: tacplus && binaries
     test -z "$(gofmt -l cmd internal)"
     go vet ./cmd/... ./internal/...
     go build ./cmd/... ./internal/...

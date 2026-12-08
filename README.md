@@ -169,8 +169,10 @@ gh api repos/tacplus-dev/doppelganger/dispatches --input - <<< '{"event_type":"r
 
 The scripts (tags, notes, build, image) are the run's checkout's: the tag's on a tag push, main's on a dispatch;
 the binaries, gates, lock and Dockerfile are always the tag's. A tag is never moved or deleted. The image runs
-under the [launcher](https://github.com/tacplus-dev/launcher), built from source at the commit `LAUNCHER_COMMIT`
-in release.yml names.
+under the [launcher](https://github.com/tacplus-dev/launcher), the release the Dockerfile pins (`LAUNCHER_VERSION`),
+each binary checked by its sha256; the one built from source at release.yml's `LAUNCHER_COMMIT` serves only a tag
+whose Dockerfile still COPYs `launcher-linux-<arch>` (v0.2.5 and before). `just gates` builds
+`bin/doppelganger-linux-<arch>` for amd64 and arm64, the binary the Dockerfile COPYs for its platform.
 
 ## Notes
 

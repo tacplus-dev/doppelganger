@@ -6,7 +6,9 @@
 # Usage:  scripts/release-build.sh SRC LAUNCHER OUT
 #
 # SRC is the checkout of the tag, LAUNCHER a checkout of github.com/tacplus-dev/launcher. Writes
-# OUT/doppelganger-linux-<arch> and OUT/launcher-linux-<arch> for each of ARCHS (default "arm64"). Needs docker
+# OUT/doppelganger-linux-<arch> (as `just binaries` builds bin/doppelganger-linux-<arch>) and
+# OUT/launcher-linux-<arch> (only a tag whose Dockerfile still COPYs launcher-linux-<arch>, v0.2.5 and before,
+# uses it: the Dockerfile since fetches the launcher release by checksum) for each of ARCHS (default "arm64"). Needs docker
 # and no credential; GH_TOKEN, when set, reaches the container for tacplus build's fetch of the depends'
 # contracts from github.com (tacplus docs/USER.md, `src`).
 set -euo pipefail
