@@ -41,6 +41,22 @@ func TestUnattributedQuotesChecksEveryField(t *testing.T) {
 	}
 }
 
+func TestQuoteCannotCombineDifferentMarkedStatements(t *testing.T) {
+	repo := `*"I support releasing this"*\n*"I oppose removing safeguards"*`
+	answer := Answer{Answer: `Jody said "I support ... removing safeguards".`}
+	if bad := unattributedQuotes(answer, markedQuotes(repo)); len(bad) == 0 {
+		t.Fatal("fabricated quotation combining two different statements was accepted")
+	}
+}
+
+func TestQuoteFragmentsMustRemainInOrder(t *testing.T) {
+	marked := markedQuotes(`*"I support releasing this after review"*`)
+	answer := Answer{Answer: `"after review … I support releasing"`}
+	if bad := unattributedQuotes(answer, marked); len(bad) == 0 {
+		t.Fatal("quotation with reversed fragments was accepted")
+	}
+}
+
 func TestQuoteRejectionNamesTheQuote(t *testing.T) {
 	msg := renderQuoteRejection([]string{"never claim a degree"})
 	if !strings.Contains(msg, "never claim a degree") {
