@@ -18,7 +18,9 @@ import (
 // sends one request with a known trace_id through the handler and reads the
 // trace_id every fake downstream received.
 
-const inboundTrace = "trace-inbound-0001"
+// A well-formed trace_id (tacplus #265: 22 base64url characters, not of low
+// entropy), as the generated Validate of every request demands.
+const inboundTrace = "Qm3xV7pLz9KwR2tYbN8sD4"
 
 // wantTraced fails unless calls (call name -> the trace_id of each call) are
 // exactly want (call name -> how many calls), each carrying inboundTrace.
