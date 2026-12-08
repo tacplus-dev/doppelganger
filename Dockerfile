@@ -55,5 +55,5 @@ ARG TARGETARCH
 COPY bin/doppelganger-linux-${TARGETARCH} /usr/local/bin/doppelganger
 USER 65532
 COPY --from=launcher /launcher-${TARGETARCH} /usr/local/bin/launcher
-ENV LAUNCH_CMD="doppelganger" HEALTH_PORT=8443
+ENV LAUNCH_CMD="doppelganger" HEALTH_PORT=8444
 ENTRYPOINT ["launcher"]

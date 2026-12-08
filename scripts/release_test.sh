@@ -102,6 +102,8 @@ check "the last stage declares ARG TARGETARCH before that COPY" \
   "$(awk '/^ARG TARGETARCH$/ { a = 1 } /^COPY bin\/doppelganger-linux-/ { print (a ? "yes" : "no"); exit }' <<<"$stage")" "yes"
 check "the last stage COPYs its platform's launcher from the launcher stage" \
   "$(grep -cxF 'COPY --from=launcher /launcher-${TARGETARCH} /usr/local/bin/launcher' <<<"$stage")" "1"
+check "the launcher probes the chassis's plaintext health port 8444, not the TLS port (launcher README: a probe at 8443 without HEALTH_CA fails and kills the child after 5 min)" \
+  "$(grep -cxF 'ENV LAUNCH_CMD="doppelganger" HEALTH_PORT=8444' <<<"$stage")" "1"
 beside="$(while read -r ins args; do
   [[ "${ins^^}" == COPY || "${ins^^}" == ADD ]] && [[ " $args" != *" --from="* ]] || continue
   read -ra w <<<"$(sed -E 's/(^|[[:space:]])--[a-z-]+(=[^[:space:]]*)?/ /g' <<<"$args")"
