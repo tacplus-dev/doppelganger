@@ -2,6 +2,8 @@ module github.com/tacplus-dev/doppelganger
 
 go 1.26.11
 
+toolchain go1.27.5
+
 require (
 	github.com/dsnet/compress v0.0.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
