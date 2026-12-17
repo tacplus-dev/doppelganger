@@ -16,6 +16,9 @@ import (
 // a reader means Git is unavailable, including after configuration reload.
 type ownerSource struct {
 	checkout func(context.Context, string, string) (string, fs.FS, error)
+	// Set when a revocable selection chooses the checkout. A tree that
+	// arrives without its selection recheck is then refused.
+	revocable bool
 }
 
 var errOwnerGit = errors.New("owner Git knowledge unavailable; retry later")
@@ -79,6 +82,15 @@ func (g *ownerSource) load(ctx context.Context, tenant, owner string, paths []st
 		files++
 		return nil
 	})
+	// Recheck the selection after the last read and before reporting
+	// anything about the tree, including missing panel principles.
+	if selected, ok := tree.(selectedTree); ok {
+		if !selected.current(ctx) {
+			return "", "", errOwnerGit
+		}
+	} else if g.revocable {
+		return "", "", errOwnerGit
+	}
 	// The RPC reports this error to the caller. Never echo a filesystem
 	// path, remote location, or adapter error.
 	if err == nil && files == 0 && paths != nil {

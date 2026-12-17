@@ -18,19 +18,29 @@ import (
 func peopleGitSource(cfg *grpcconfig.Config, read func(context.Context, string) (string, fs.FS, error)) *ownerSource {
 	domain := cfg.GetSpiffeTrustDomain()
 	return &ownerSource{checkout: func(ctx context.Context, ns, owner string) (string, fs.FS, error) {
-		// Kernel's TenantIds.PEOPLE and PeopleTenant.NAME are independent of
-		// the human principal, which exists outside any tenant.
-		if domain == "" || read == nil || targetTenant(ctx) != "00000001" || ns != "/tenants/people" {
+		xid, err := peopleXID(ctx, domain, ns, owner)
+		if err != nil || read == nil {
 			return "", nil, errOwnerGit
 		}
-		id, err := spiffe.ParseSpiffeID(owner)
-		if err != nil {
-			return "", nil, errOwnerGit
-		}
-		root, err := spiffe.UserRootSpiffeID(domain, id.SubjectPath)
-		if err != nil || root != owner || kernel.ValidatePerson(&kernel.Person{Xid: id.SubjectPath}) != nil {
-			return "", nil, errOwnerGit
-		}
-		return read(ctx, id.SubjectPath)
+		return read(ctx, xid)
 	}}
+}
+
+// The generated route check binds the request to this instance. The
+// caller's namespace and root principal come from the authenticated token.
+func peopleXID(ctx context.Context, domain, ns, owner string) (string, error) {
+	// Kernel's TenantIds.PEOPLE and PeopleTenant.NAME are independent of
+	// the human principal, which exists outside any tenant.
+	if domain == "" || targetTenant(ctx) != "00000001" || ns != "/tenants/people" {
+		return "", errOwnerGit
+	}
+	id, err := spiffe.ParseSpiffeID(owner)
+	if err != nil {
+		return "", errOwnerGit
+	}
+	root, err := spiffe.UserRootSpiffeID(domain, id.SubjectPath)
+	if err != nil || root != owner || kernel.ValidatePerson(&kernel.Person{Xid: id.SubjectPath}) != nil {
+		return "", errOwnerGit
+	}
+	return id.SubjectPath, nil
 }
