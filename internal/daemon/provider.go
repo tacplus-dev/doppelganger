@@ -20,10 +20,11 @@ type Provider interface {
 
 // Request is one model call.
 type Request struct {
-	System string // system prompt
-	Repo   string // the caller's whole context (tenant and user); the same for a given caller until it is replaced
-	Turn   string // caller context, earlier turns, the question, and any rejection of a previous answer
-	Schema string // JSON Schema the answer must satisfy
+	Revision string // Owner Git commit used for this answer, outside the prompt and model output.
+	System   string // system prompt
+	Repo     string // the caller's whole context (tenant and user); the same for a given caller until it is replaced
+	Turn     string // caller context, earlier turns, the question, and any rejection of a previous answer
+	Schema   string // JSON Schema the answer must satisfy
 }
 
 // errStructuredOutput marks a model giving up on the JSON schema, which is

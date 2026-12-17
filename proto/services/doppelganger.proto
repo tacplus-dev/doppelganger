@@ -185,11 +185,20 @@ message UpdateTenantContextResponse {
   int64 byte_count = 2;
 }
 
-// SessionTurn is one question and the answer given, replayed into every later
-// question of the session so that pushback is answered, not repeated.
+// The service records the knowledge it used, independently of model output.
+enum KnowledgeSource {
+  KNOWLEDGE_SOURCE_UNSPECIFIED = 0; // Earlier uploaded turns have no source.
+  KNOWLEDGE_SOURCE_UPLOAD = 1;
+  KNOWLEDGE_SOURCE_OWNER_GIT = 2;
+}
+
+// Only turns from the selected source and revision enter subsequent prompts.
 message SessionTurn {
   string question = 1 [(spec.assert_max_size) = 65536];
   GenerateAnswerResponse answer = 2;
+  KnowledgeSource knowledge_source = 3;
+  // The full commit pinned for this answer. Empty for uploaded context.
+  string git_revision = 4 [(spec.assert_max_size) = 64];
 }
 
 // Session is one user's conversation: the context they gave and the turns so

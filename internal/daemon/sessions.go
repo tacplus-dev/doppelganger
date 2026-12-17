@@ -33,11 +33,22 @@ type Session struct {
 	Turns     []Turn
 }
 
-// Turn is one question and the answer given. Earlier turns are replayed into
-// every later question so that pushback is answered, not repeated.
+// Turn binds a question and answer to the knowledge the service used.
 type Turn struct {
-	Question string
-	Answer   Answer
+	Question        string
+	Answer          Answer
+	KnowledgeSource pb.KnowledgeSource
+	GitRevision     string
+}
+
+// Only pre-Git upload records can omit the source. Unknown combinations
+// never enter a prompt, but survive a session read and rewrite.
+func (t Turn) matches(revision string) bool {
+	if revision != "" {
+		return t.KnowledgeSource == pb.KnowledgeSource_KNOWLEDGE_SOURCE_OWNER_GIT && t.GitRevision == revision
+	}
+	return t.GitRevision == "" && (t.KnowledgeSource == pb.KnowledgeSource_KNOWLEDGE_SOURCE_UPLOAD ||
+		t.KnowledgeSource == pb.KnowledgeSource_KNOWLEDGE_SOURCE_UNSPECIFIED)
 }
 
 var ErrSessionNotFound = errors.New("session not found")
@@ -180,7 +191,8 @@ func toRecord(sess *Session, nowMs int64) *pb.Session {
 		UpdatedAtMs:     nowMs,
 	}
 	for _, t := range sess.Turns {
-		rec.Turns = append(rec.Turns, &pb.SessionTurn{Question: t.Question, Answer: answerToProto(t.Answer)})
+		rec.Turns = append(rec.Turns, &pb.SessionTurn{Question: t.Question, Answer: answerToProto(t.Answer),
+			KnowledgeSource: t.KnowledgeSource, GitRevision: t.GitRevision})
 	}
 	return rec
 }
@@ -195,7 +207,8 @@ func fromRecord(rec *pb.Session) *Session {
 		Turns:     []Turn{},
 	}
 	for _, t := range rec.GetTurns() {
-		sess.Turns = append(sess.Turns, Turn{Question: t.GetQuestion(), Answer: answerFromProto(t.GetAnswer())})
+		sess.Turns = append(sess.Turns, Turn{Question: t.GetQuestion(), Answer: answerFromProto(t.GetAnswer()),
+			KnowledgeSource: t.GetKnowledgeSource(), GitRevision: t.GetGitRevision()})
 	}
 	return sess
 }
