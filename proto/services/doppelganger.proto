@@ -35,6 +35,7 @@ option (spec.grpc_s2s_client) = {service: "llmproxy.LlmProxy"};
 option (spec.record_read) = {record: "doppelganger.ContextDocument"};
 option (spec.record_read) = {record: "doppelganger.Session"};
 option (spec.record_read) = {record: "doppelganger.PanelRun"};
+option (spec.record_read) = {record: "doppelganger.GitSelection"};
 
 message Config {
   option (spec.grpc_config) = {service_name: "doppelganger"};
@@ -97,6 +98,24 @@ message UpdateSessionResponse {}
 message ContextFile {
   string path    = 1 [(spec.assert_required) = true, (spec.assert_max_size) = 512];
   bytes  content = 2 [(spec.assert_max_size) = 1048576];
+}
+
+// One personal setting per XID in People. The reference is opaque and
+// confers no authority. Revocation clears it while retaining the revision.
+message GitSelection {
+  option (spec.record) = {
+    key: "xid"
+    owner: "owner"
+    s2s_write: {auth_services: ["doppelganger"]}
+    s2s: {auth_services: ["doppelganger"]}
+    s2s_read: {auth_services: ["doppelganger"]}
+    s2s_subscribe: {auth_services: ["doppelganger"]}
+    durability: DURABILITY_LOCAL
+  };
+  string xid = 1 [(spec.indexed) = true, (spec.assert_required) = true, (spec.assert_max_size) = 128];
+  string tenant_namespace = 2 [(spec.store_namespace) = true, (spec.assert_required) = true, (spec.assert_max_size) = 512];
+  string owner = 3 [(spec.assert_required) = true, (spec.assert_max_size) = 512];
+  string binding_ref = 4 [(spec.assert_max_size) = 128];
 }
 
 // ContextDocument is one stored file of a context, the row behind ContextFile:
