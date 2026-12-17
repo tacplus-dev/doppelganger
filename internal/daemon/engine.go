@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	pb "github.com/tacplus-dev/doppelganger/tacplus/types/services/doppelganger"
 )
 
 //go:embed prompt.md
@@ -44,6 +46,10 @@ const answerSchema = `{
 type Engine struct {
 	Contexts *ContextStore
 	Provider Provider
+
+	// Staged owner-only path. The reader must return an isolated, immutable
+	// checkout pinned at a full commit ID for this exact tenant and owner.
+	ownerGit *ownerSource
 }
 
 // maxAttempts bounds the model calls for one answer. An attempt is retried
@@ -54,12 +60,38 @@ type Engine struct {
 const maxAttempts = 3
 
 func (e *Engine) Answer(ctx context.Context, sess *Session, question string) (Answer, error) {
-	repo, err := e.Contexts.Load(ctx, sess.Tenant, sess.Owner)
+	turn, err := e.answerTurn(ctx, sess, question)
+	return turn.Answer, err
+}
+
+// Bind the stored turn to the checkout actually sent, even if HEAD advances
+// between retries. Neither the caller nor model supplies these fields.
+func (e *Engine) answerTurn(ctx context.Context, sess *Session, question string) (Turn, error) {
+	repo, revision, err := e.knowledge(ctx, sess)
 	if err != nil {
-		return Answer{}, err
+		return Turn{}, err
 	}
+	current := *sess
+	current.Turns = nil
+	for _, prior := range sess.Turns {
+		if prior.matches(revision) {
+			current.Turns = append(current.Turns, prior)
+		}
+	}
+	source := pb.KnowledgeSource_KNOWLEDGE_SOURCE_UPLOAD
+	if revision != "" {
+		source = pb.KnowledgeSource_KNOWLEDGE_SOURCE_OWNER_GIT
+	}
+	answer, err := e.complete(ctx, &current, question, repo, revision)
+	if err != nil {
+		return Turn{}, err
+	}
+	return Turn{Question: question, Answer: answer, KnowledgeSource: source, GitRevision: revision}, nil
+}
+
+func (e *Engine) complete(ctx context.Context, sess *Session, question, repo, revision string) (Answer, error) {
 	marked := markedQuotes(repo)
-	req := Request{System: systemPrompt, Repo: repo, Turn: renderTurn(sess, question), Schema: answerSchema}
+	req := Request{Revision: revision, System: systemPrompt, Repo: repo, Turn: renderTurn(sess, question), Schema: answerSchema}
 	var last error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		a, err := e.run(ctx, req)

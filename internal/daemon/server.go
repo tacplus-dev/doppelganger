@@ -33,6 +33,7 @@ type Server struct {
 	// Engine and Panel directly.
 	NewProvider func(modelAlias string) Provider
 	NewPanelist func(modelAlias string) Panelist
+	ownerGit    *ownerSource
 
 	mu       sync.RWMutex
 	Sessions *SessionStore
@@ -70,10 +71,10 @@ func (s *Server) DoppelgangerConfig(cfg *pb.Config) error {
 		s.Panels = NewPanelStore(s.Records)
 	}
 	contexts := NewContextStore(s.Records)
-	s.Engine = &Engine{Contexts: contexts, Provider: s.NewProvider(cfg.GetModelAlias())}
+	s.Engine = &Engine{ownerGit: s.ownerGit, Contexts: contexts, Provider: s.NewProvider(cfg.GetModelAlias())}
 	s.Panel = nil
 	if aliases := cfg.GetPanelModelAliases(); len(aliases) > 0 {
-		panel := &Panel{Contexts: contexts, PrinciplesPaths: append([]string{}, cfg.GetPrinciplesPaths()...)}
+		panel := &Panel{ownerGit: s.ownerGit, Contexts: contexts, PrinciplesPaths: append([]string{}, cfg.GetPrinciplesPaths()...)}
 		for _, alias := range aliases {
 			panel.Seats = append(panel.Seats, PanelSeat{Alias: alias, Panelist: s.NewPanelist(alias)})
 		}
@@ -227,7 +228,7 @@ func contextError(err error) error {
 func (s *Server) GenerateAnswer(ctx context.Context, caller *servicemanager.Caller, req *pb.GenerateAnswerRequest) (*pb.GenerateAnswerResponse, error) {
 	ctx = withTraceID(ctx, req.GetTraceId())
 	ctx = withTargetTenant(ctx, req.GetTenant())
-	user, _, err := callerIdentity(caller)
+	user, tenant, err := callerIdentity(caller)
 	if err != nil {
 		return nil, err
 	}
@@ -236,14 +237,17 @@ func (s *Server) GenerateAnswer(ctx context.Context, caller *servicemanager.Call
 	if err != nil {
 		return nil, sessionError(err)
 	}
-	a, err := engine.Answer(ctx, sess, req.GetQuestion())
+	if engine.ownerGit != nil && sess.Tenant != tenant {
+		return nil, sessionError(ErrSessionNotFound)
+	}
+	turn, err := engine.answerTurn(ctx, sess, req.GetQuestion())
 	if err != nil {
 		return nil, status.Error(codes.Unavailable, err.Error())
 	}
-	if err := sessions.AppendTurn(ctx, sess.ID, user, Turn{Question: req.GetQuestion(), Answer: a}); err != nil {
+	if err := sessions.AppendTurn(ctx, sess.ID, user, turn); err != nil {
 		return nil, storeError(err, codes.Internal)
 	}
-	return answerToProto(a), nil
+	return answerToProto(turn.Answer), nil
 }
 
 func sessionError(err error) error {
@@ -295,6 +299,7 @@ func (s *Server) GeneratePanelAnswer(ctx context.Context, caller *servicemanager
 		return nil, status.Error(codes.FailedPrecondition, errNoPanel.Error())
 	}
 	run, err := panel.Run(ctx, tenant, PanelQuestion{
+		owner:                     user,
 		Question:                  req.GetQuestion(),
 		Situation:                 req.GetSituation(),
 		Person:                    req.GetPerson(),

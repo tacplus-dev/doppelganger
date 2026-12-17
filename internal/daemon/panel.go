@@ -60,6 +60,7 @@ type PanelSeat struct {
 // seat on the moderator's alias is a separate instance, and no moderator call
 // feeds a seat's beyond the framing and the merged options every seat gets.
 type Panel struct {
+	ownerGit        *ownerSource
 	Contexts        *ContextStore
 	Seats           []PanelSeat
 	Moderator       *PanelSeat // nil: no moderator
@@ -69,6 +70,7 @@ type Panel struct {
 
 // PanelQuestion is what a caller asks the panel.
 type PanelQuestion struct {
+	owner                     string // authenticated principal, independent of the requested person
 	Question                  string
 	Situation                 string
 	Person                    string
@@ -79,7 +81,7 @@ type PanelQuestion struct {
 
 var (
 	errNoPanel      = errors.New("no panel configured: panel_model_aliases is empty")
-	errNoPrinciples = errors.New("no principles: principles_paths matches no Markdown file of the tenant's context")
+	errNoPrinciples = errors.New("no principles: principles_paths matches no Markdown file of the selected context")
 )
 
 // The two options every panel list carries (tacplus-dev/roadmap
@@ -231,7 +233,16 @@ func (p *Panel) Run(ctx context.Context, tenant string, q PanelQuestion) (*pb.Pa
 	if q.Person == "" {
 		q.Person = "Jody"
 	}
-	principles, err := p.Contexts.Principles(ctx, tenant, p.PrinciplesPaths)
+	if len(p.PrinciplesPaths) == 0 {
+		return nil, errNoPrinciples
+	}
+	var principles, revision string
+	var err error
+	if p.ownerGit != nil {
+		principles, revision, err = p.ownerGit.load(ctx, tenant, q.owner, p.PrinciplesPaths)
+	} else {
+		principles, err = p.Contexts.Principles(ctx, tenant, p.PrinciplesPaths)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -292,7 +303,7 @@ func (p *Panel) Run(ctx context.Context, tenant string, q PanelQuestion) (*pb.Pa
 	failures := make([]*pb.PanelFailure, len(jobs))
 	p.each(len(jobs), func(i int) {
 		j := jobs[i]
-		req := Request{System: panelPhase2Prompt, Turn: renderPanelPhase2(q.Person, framing, run.Options, principles, j.lens), Schema: panelRankingSchema}
+		req := Request{Revision: revision, System: panelPhase2Prompt, Turn: renderPanelPhase2(q.Person, framing, run.Options, principles, j.lens), Schema: panelRankingSchema}
 		var out panelRanking
 		model, err := p.ask(ctx, j.seat, req, func(raw json.RawMessage) error {
 			out = panelRanking{}
