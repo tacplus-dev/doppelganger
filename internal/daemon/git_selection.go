@@ -126,20 +126,30 @@ type selectedTree struct {
 	current func(context.Context) bool
 }
 
-// The resolver must independently authorize the (XID, reference) pair.
-func (s gitSettings) source(resolve func(context.Context, string, string) (string, fs.FS, error)) *ownerSource {
+// gitCheckout is the trusted resolver's answer for one read. The resolver
+// authorizes the (XID, reference) pair itself on every call, since the
+// selection is only a pointer. granted reports whether that authorization
+// still holds; it runs after the last file read, like the selection recheck.
+// It is skipped once the selection has changed, so it must have no effects.
+type gitCheckout struct {
+	commit  string
+	tree    fs.FS
+	granted func(context.Context) bool
+}
+
+func (s gitSettings) source(resolve func(context.Context, string, string) (gitCheckout, error)) *ownerSource {
 	source := peopleGitSource(s.cfg, func(ctx context.Context, xid string) (string, fs.FS, error) {
 		row, expected, err := s.read(ctx, xid)
 		if err != nil || row.GetBindingRef() == "" || resolve == nil {
 			return "", nil, errOwnerGit
 		}
-		commit, tree, err := resolve(ctx, xid, row.BindingRef)
-		if err != nil || tree == nil {
+		checkout, err := resolve(ctx, xid, row.BindingRef)
+		if err != nil || checkout.tree == nil || checkout.granted == nil {
 			return "", nil, errOwnerGit
 		}
-		return commit, selectedTree{tree, func(ctx context.Context) bool {
+		return checkout.commit, selectedTree{checkout.tree, func(ctx context.Context) bool {
 			latest, revision, err := s.read(ctx, xid)
-			return err == nil && revision == expected && latest.GetBindingRef() == row.BindingRef
+			return err == nil && revision == expected && latest.GetBindingRef() == row.BindingRef && checkout.granted(ctx)
 		}}, nil
 	})
 	source.revocable = true

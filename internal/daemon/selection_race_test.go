@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 
@@ -68,12 +69,21 @@ func TestRevokeWhileLoading(t *testing.T) {
 		// The walk starts by opening the root. Nothing matches these paths.
 		{"no-principles-revoke", "revoke", ".", []string{"absent"}, errOwnerGit},
 		{"no-principles-unchanged", "", ".", []string{"absent"}, errNoPrinciples},
+		// The resolver withdraws its own grant while the selection stays.
+		// principles/rule.md is the last file the walk reads.
+		{"grant-withdrawn", "ungrant", "principles/rule.md", nil, errOwnerGit},
+		{"panel-grant-withdrawn", "ungrant", "principles/rule.md", principles, errOwnerGit},
+		{"no-principles-grant-withdrawn", "ungrant", ".", []string{"absent"}, errOwnerGit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, c, s, records := selectionOwner(t)
 			tree := fstest.MapFS{"fact.md": {Data: []byte("pending")}, "principles/rule.md": {Data: []byte("pending")}}
 			d := delayedFile{tree, tc.park, &sync.Once{}, make(chan struct{}), make(chan struct{})}
-			source := s.source(func(context.Context, string, string) (string, fs.FS, error) { return strings.Repeat("a", 40), d, nil })
+			var granted atomic.Bool
+			granted.Store(true)
+			source := s.source(func(context.Context, string, string) (gitCheckout, error) {
+				return gitCheckout{strings.Repeat("a", 40), d, func(context.Context) bool { return granted.Load() }}, nil
+			})
 			type result struct {
 				body, revision string
 				err            error
@@ -104,6 +114,8 @@ func TestRevokeWhileLoading(t *testing.T) {
 				}
 			case "lose":
 				delete(records.rows, "coralabc")
+			case "ungrant":
+				granted.Store(false)
 			}
 			close(d.proceed)
 			r := <-done
@@ -117,8 +129,8 @@ func TestRevokeWhileLoading(t *testing.T) {
 // A layer that hides the selection recheck must stop every load.
 func TestSelectionRecheckRequired(t *testing.T) {
 	ctx, c, s, _ := selectionOwner(t)
-	source := s.source(func(context.Context, string, string) (string, fs.FS, error) {
-		return strings.Repeat("a", 40), fstest.MapFS{"fact.md": {Data: []byte("live")}}, nil
+	source := s.source(func(context.Context, string, string) (gitCheckout, error) {
+		return gitCheckout{strings.Repeat("a", 40), fstest.MapFS{"fact.md": {Data: []byte("live")}}, func(context.Context) bool { return true }}, nil
 	})
 	load := func() (string, error) {
 		body, _, err := source.load(ctx, c.Token().GetNamespace(), c.Token().GetPrincipal(), nil)
@@ -135,6 +147,34 @@ func TestSelectionRecheckRequired(t *testing.T) {
 	if body, err := load(); err != errOwnerGit || body != "" {
 		t.Fatal("checkout accepted without its selection recheck")
 	}
+}
+
+// A resolver that gives no grant check, or no tree, is refused before any read.
+func TestResolverGrantRequired(t *testing.T) {
+	ctx, c, s, _ := selectionOwner(t)
+	var opens atomic.Int32
+	tree := countedOpens{fstest.MapFS{"fact.md": {Data: []byte("live")}}, &opens}
+	for name, checkout := range map[string]gitCheckout{
+		"no-grant": {strings.Repeat("a", 40), tree, nil},
+		"no-tree":  {strings.Repeat("a", 40), nil, func(context.Context) bool { return true }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := s.source(func(context.Context, string, string) (gitCheckout, error) { return checkout, nil })
+			if body, _, err := source.load(ctx, c.Token().GetNamespace(), c.Token().GetPrincipal(), nil); err != errOwnerGit || body != "" || opens.Load() != 0 {
+				t.Fatalf("incomplete resolver result accepted: %v, %d opens", err, opens.Load())
+			}
+		})
+	}
+}
+
+type countedOpens struct {
+	fs.FS
+	opens *atomic.Int32
+}
+
+func (c countedOpens) Open(name string) (fs.File, error) {
+	c.opens.Add(1)
+	return c.FS.Open(name)
 }
 
 // uncertainSelection replaces the outcome of the next write.
