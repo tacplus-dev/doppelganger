@@ -110,29 +110,36 @@ func TestOwnGitSetting(t *testing.T) {
 	check(a, "coral", 1)
 	check(b, "tide", 1)
 	// The reader checks its grant independently of the selected row.
-	var calls int
-	source := settings.source(func(ctx context.Context, xid, ref string) (string, fs.FS, error) {
+	var calls, grants int
+	source := settings.source(func(ctx context.Context, xid, ref string) (gitCheckout, error) {
 		calls++
 		if xid != "coralabc" || ref != "coral" {
-			return "", nil, fs.ErrPermission
+			return gitCheckout{}, fs.ErrPermission
 		}
-		return strings.Repeat("a", 40), fstest.MapFS{"fact.md": {Data: []byte("coral only")}}, nil
+		return gitCheckout{strings.Repeat("a", 40), fstest.MapFS{"fact.md": {Data: []byte("coral only")}}, func(context.Context) bool {
+			grants++
+			return true
+		}}, nil
 	})
 	load := func(c *servicemanager.Caller) error {
 		_, _, err := source.load(ctx, c.Token().GetNamespace(), c.Token().GetPrincipal(), nil)
 		return err
 	}
-	if err := load(a); err != nil || calls != 1 {
+	if err := load(a); err != nil || calls != 1 || grants != 1 {
 		t.Fatal("live binding did not reach own reader")
 	}
-	if err := load(b); err != errOwnerGit || calls != 2 {
+	// Nothing is cached: every load resolves and rechecks the grant again.
+	if err := load(a); err != nil || calls != 2 || grants != 2 {
+		t.Fatal("second load reused the earlier authorization")
+	}
+	if err := load(b); err != errOwnerGit || calls != 3 || grants != 2 {
 		t.Fatal("cross-owner grant accepted")
 	}
 	if err := settings.update(ctx, a, "", 1); err != nil {
 		t.Fatal(err)
 	}
 	check(a, "", 2)
-	if err := load(a); err != errOwnerGit || calls != 2 {
+	if err := load(a); err != errOwnerGit || calls != 3 {
 		t.Fatal("revoked selection reached reader")
 	}
 	if err := settings.update(ctx, a, "coral", 1); err == nil {
