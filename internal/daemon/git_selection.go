@@ -112,8 +112,7 @@ func (s gitSettings) update(ctx context.Context, c *servicemanager.Caller, ref s
 	if err != nil {
 		return fmt.Errorf("%w: %v", errGitSelectionUnconfirmed, err)
 	}
-	durable := ack.GetDurability() == q.RecordDurability_RECORD_DURABILITY_LOCAL || ack.GetDurability() == q.RecordDurability_RECORD_DURABILITY_REMOTE
-	if ack.GetRevision() <= rev || !durable {
+	if ack.GetRevision() <= rev || ack.GetDurability() != q.RecordDurability_RECORD_DURABILITY_LOCAL {
 		return errGitSelectionUnconfirmed
 	}
 	return nil
