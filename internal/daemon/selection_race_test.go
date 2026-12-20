@@ -204,7 +204,7 @@ func (f *uncertainSelection) outcome(rev int64, commit func() (*q.RecordWriteRes
 	case "unspecified":
 		ack.Durability = q.RecordDurability_RECORD_DURABILITY_UNSPECIFIED
 	case "remote":
-		ack.Durability = q.RecordDurability_RECORD_DURABILITY_REMOTE
+		ack.Durability = q.RecordDurability(3) // Retired REMOTE wire value.
 	case "after":
 		return nil, status.Error(codes.DeadlineExceeded, "lost acknowledgement")
 	}
@@ -242,11 +242,7 @@ func TestSelectionRequiresReconciliation(t *testing.T) {
 				if f.writes != 1 {
 					t.Fatalf("%d writes", f.writes)
 				}
-				if mode == "remote" {
-					if err != nil {
-						t.Fatal(err)
-					}
-				} else if !errors.Is(err, errGitSelectionUnconfirmed) || status.Code(err) != codes.Unknown {
+				if !errors.Is(err, errGitSelectionUnconfirmed) || status.Code(err) != codes.Unknown {
 					t.Fatalf("uncertain result not flagged: %v", err)
 				}
 				// Only a conditional revoke at the observed revision fences
